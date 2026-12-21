@@ -181,6 +181,22 @@ async def main():
             n = await pg.evaluate('window.__out.msgs.length')
             await pg.wait_for_timeout(500)
             ok(await pg.evaluate('window.__out.msgs.length') > n, 'o Chromium continua recebendo depois de tudo')
+
+            # navegador que some sem fechar (Mac dormiu, Wi-Fi caiu): não pode travar o servidor para os outros
+            z = socket.socket()
+            z.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 2048)
+            z.connect(('127.0.0.1', PORT))
+            z.sendall(b'GET / HTTP/1.1\r\nSec-WebSocket-Key: abc\r\n\r\n')
+            await pg.wait_for_timeout(100)
+            z.sendall(frame(0x1, b's|since=0&lsince=0'))        # pede o status e nunca lê
+            await pg.wait_for_timeout(5000)
+            n = await pg.evaluate('window.__out.msgs.length')
+            await pg.wait_for_timeout(1000)
+            n2 = await pg.evaluate('window.__out.msgs.length')
+            ok(n2 - n >= 5, f'cliente que parou de ler não trava os outros ({n2 - n} mensagens em 1 s)')
+            gaps = await pg.evaluate('(()=>{const m=window.__out.msgs.slice(-60);let g=0;for(let i=1;i<m.length;i++)g=Math.max(g,m[i].t-m[i-1].t);return g;})()')
+            ok(gaps < 1200, f'maior pausa para os outros fica abaixo do limite da página ({gaps:.0f} ms)')
+            z.close()
             await b.close()
     finally:
         proc.kill()

@@ -57,6 +57,9 @@ public:
     fcntl(lfd,F_SETFL,O_NONBLOCK);
   }
   void setNoDelay(bool){}
-  bool hasClient(){if(pend<0&&lfd>=0)pend=accept(lfd,nullptr,nullptr);return pend>=0;}
+  bool hasClient(){
+    if(pend<0&&lfd>=0){pend=accept(lfd,nullptr,nullptr);
+      if(pend>=0){int v=5760;setsockopt(pend,SOL_SOCKET,SO_SNDBUF,&v,sizeof v);}}   // buffer pequeno, como o do ESP32
+    return pend>=0;}
   WiFiClient available(){if(!hasClient())return WiFiClient();int f=pend;pend=-1;return WiFiClient(f);}
 };

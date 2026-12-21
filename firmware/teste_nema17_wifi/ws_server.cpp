@@ -28,15 +28,18 @@ WsHandler onEvent = nullptr;
 Slot slots[WS_MAX_CLIENTS];
 const uint32_t HANDSHAKE_MS = 3000;
 
-// Manda tudo (o socket é bloqueante; send devolve quanto foi). false = erro na conexão.
+// Manda tudo sem nunca bloquear a tarefa web. Com send() bloqueante, um navegador que sumia sem
+// fechar (Mac dormiu, Wi-Fi caiu) enchia o buffer e travava o servidor inteiro, a página inclusive.
+// Se o outro lado não aceitar nada por SEND_STALL_MS, devolve false e a conexão é fechada.
+const uint32_t SEND_STALL_MS = 500;
 bool sendAll(Slot& s, const uint8_t* p, size_t len) {
   int fd = s.c.fd();
-  uint32_t t0 = millis();
+  uint32_t t0 = millis();                      // último progresso
   while (len) {
     errno = 0;
-    int r = send(fd, p, len, 0);
-    if (r > 0) { p += r; len -= r; continue; }
-    if (r < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) && millis() - t0 < 2000) { delay(1); continue; }
+    int r = send(fd, p, len, MSG_DONTWAIT);
+    if (r > 0) { p += r; len -= r; t0 = millis(); continue; }
+    if (r < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) && millis() - t0 < SEND_STALL_MS) { delay(1); continue; }
     return false;
   }
   return true;
