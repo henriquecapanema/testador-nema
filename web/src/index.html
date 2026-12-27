@@ -327,7 +327,7 @@
       <div><span class="lbl">Máximo</span><label class="field"><input type="number" id="limMax" value="120" step="any"><span class="unit">°</span></label></div>
     </div>
     <hr class="sep">
-    <div class="srow"><div><div style="display:flex;align-items:center;gap:6px">Controle de torque (ENA) <span class="q" tabindex="0" data-tip="TB6600: ENA+ no GPIO 18 e ENA− no GND.&#10;Com a lógica invertida (padrão), LOW = motor com torque e HIGH = solto.&#10;Soltar o torque sempre para o motor com rampa antes.">?</span></div><div class="sub">pino GPIO 18</div></div>
+    <div class="srow"><div><div style="display:flex;align-items:center;gap:6px">Controle de torque (ENA) <span class="q" id="enaTip" tabindex="0" data-tip="TB6600: ENA+ no GPIO 18 e ENA− no GND.&#10;Com a lógica invertida (padrão), LOW = motor com torque e HIGH = solto.&#10;Soltar o torque sempre para o motor com rampa antes.">?</span></div><div class="sub" id="enaPin">pino GPIO 18</div></div>
       <label class="switch"><input type="checkbox" id="enaUse"><span class="trk"></span>Usar</label></div>
     <div class="srow" style="margin-top:10px"><div class="sub">Lógica invertida (ativo em LOW)</div>
       <label class="switch"><input type="checkbox" id="enaInv" checked><span class="trk"></span></label></div>

@@ -241,6 +241,7 @@ hr.sep{border:0;border-top:1px solid var(--border-subtle);margin:16px 0}
 .wdiag{position:relative;border-radius:var(--radius-md);background:radial-gradient(ellipse at 50% 40%,#12121A 0%,#0A0A0D 75%);border:1px solid var(--border-subtle);transition:opacity .12s var(--ease)}
 .wdiag.fade{opacity:0}
 .pinwarn{margin-bottom:12px;padding:9px 12px;border-radius:var(--radius-sm);font-size:13px;line-height:1.45;color:var(--accent-warning);border:1px solid rgba(252,211,77,.3);background:rgba(252,211,77,.08)}
+.pinwarn.calm{color:inherit;border-color:rgba(138,138,156,.3);background:rgba(138,138,156,.08)}
 .wsvg{width:100%;height:auto;display:block}
 .wsvg text{font-family:-apple-system,BlinkMacSystemFont,"Inter",sans-serif}
 .wsvg .pin{font-size:11px;fill:#5E5E70}.wsvg .pin.on{fill:#D4D4DC;font-weight:600}.wsvg .small{font-size:9.5px}

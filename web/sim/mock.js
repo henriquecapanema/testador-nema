@@ -29,7 +29,7 @@ window.fetch=function(url,opt){
       return json({pos:E.stepsToDeg(E.pos),target:E.stepsToDeg(tgtShown()),rpm:E.vel*60/E.STEPS_OUT_REV,moving:E.vel!==0,mode:E.mode,subMode:E.subMode(),cycles:E.cycles,
         sweep:E.mode==='resonance'?E.resRpmNow:E.sweepRpm,stepAcc:E.sweepAcc,rpmSet:E.rpm,acc:E.acc,ramp:E.rampMode,jerk:E.jerk,
         limEn:E.limEn,limMin:E.limMin,limMax:E.limMax,enaUse:E.enaUse,enaOn:E.enaOn,enaInv:E.enaInv,
-        pins:[19,21,18],net:'sta',ssid:'WIFI NEMA 2.4GHz',ip:'192.168.0.42',rssi:-58,saved:'WIFI NEMA 2.4GHz',ota:true,micro:E.MICRO,ratio:E.RATIO,rpmMax:E.RPM_MAX,
+        pins:window.__PINS===undefined?[19,21,18]:window.__PINS,net:'sta',ssid:'WIFI NEMA 2.4GHz',ip:'192.168.0.42',rssi:-58,saved:'WIFI NEMA 2.4GHz',ota:true,micro:E.MICRO,ratio:E.RATIO,rpmMax:E.RPM_MAX,
         up:Math.round(E.t*1000),beat:0,logSeq:logN,log:logL.slice(logL.length-(logN-ls)),seq:seqN,samples:ring.slice(ring.length-(seqN-since))});}
     case '/scan':{
       if(q('fresh')||!scanReady){scanReady=performance.now();return json({done:false});}

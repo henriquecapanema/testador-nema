@@ -48,9 +48,9 @@ Para levar a interface completa na flash de novo, rode `python3 tools/build_web.
 | DIR  | 21 |
 | ENA  | 18 |
 
-Todos ficam no lado do 3V3 do DevKit de 30 pinos, para os fios saírem juntos. Os pinos estão em dois lugares que
-têm que bater: `config.h` (firmware) e `PINS` em `web/src/js/05_wiring.js` (desenho). Se o ESP32 estiver com outros
-pinos gravados, a aba Ligações avisa.
+Todos ficam no lado do 3V3 do DevKit de 30 pinos, para os fios saírem juntos. Quem define os pinos é o `config.h`:
+o firmware informa os ativos no `/status` (`pins`) e a aba Ligações desenha o diagrama e a tabela com eles.
+O **Braço** tem um mapa próprio (planejado), e a aba avisa quando ele não serve para o firmware gravado.
 
 No MKS SERVO42D (modo de pulso, CR_vFOC) os mesmos GPIOs vão em STP, DIR e EN, e o COM
 (anodo comum das entradas) vai no 3V3 do ESP32. A aba Ligações mostra o diagrama e o menu da placa.
@@ -84,6 +84,7 @@ g++ -std=gnu++17 -w -Itests/harness/stub -I$F tests/harness/harness.cpp $F/motio
 python3 tests/net_test.py                     # firmware no PC com sockets de verdade + Chromium no WebSocket
 python3 tools/build_web.py                    # os dois abaixo usam o dist/previa.html
 python3 tests/ui_test.py                      # interface
+python3 tests/wiring_test.py                  # aba Ligações: pinos do firmware em todos os modos
 python3 tests/ws_ui_test.py                   # WebSocket da página: push, comandos, queda e reconexão
 ```
 

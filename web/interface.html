@@ -246,6 +246,7 @@ hr.sep{border:0;border-top:1px solid var(--border-subtle);margin:16px 0}
 .wdiag{position:relative;border-radius:var(--radius-md);background:radial-gradient(ellipse at 50% 40%,#12121A 0%,#0A0A0D 75%);border:1px solid var(--border-subtle);transition:opacity .12s var(--ease)}
 .wdiag.fade{opacity:0}
 .pinwarn{margin-bottom:12px;padding:9px 12px;border-radius:var(--radius-sm);font-size:13px;line-height:1.45;color:var(--accent-warning);border:1px solid rgba(252,211,77,.3);background:rgba(252,211,77,.08)}
+.pinwarn.calm{color:inherit;border-color:rgba(138,138,156,.3);background:rgba(138,138,156,.08)}
 .wsvg{width:100%;height:auto;display:block}
 .wsvg text{font-family:-apple-system,BlinkMacSystemFont,"Inter",sans-serif}
 .wsvg .pin{font-size:11px;fill:#5E5E70}.wsvg .pin.on{fill:#D4D4DC;font-weight:600}.wsvg .small{font-size:9.5px}
@@ -649,7 +650,7 @@ hr.sep{border:0;border-top:1px solid var(--border-subtle);margin:16px 0}
       <div><span class="lbl">Máximo</span><label class="field"><input type="number" id="limMax" value="120" step="any"><span class="unit">°</span></label></div>
     </div>
     <hr class="sep">
-    <div class="srow"><div><div style="display:flex;align-items:center;gap:6px">Controle de torque (ENA) <span class="q" tabindex="0" data-tip="TB6600: ENA+ no GPIO 18 e ENA− no GND.&#10;Com a lógica invertida (padrão), LOW = motor com torque e HIGH = solto.&#10;Soltar o torque sempre para o motor com rampa antes.">?</span></div><div class="sub">pino GPIO 18</div></div>
+    <div class="srow"><div><div style="display:flex;align-items:center;gap:6px">Controle de torque (ENA) <span class="q" id="enaTip" tabindex="0" data-tip="TB6600: ENA+ no GPIO 18 e ENA− no GND.&#10;Com a lógica invertida (padrão), LOW = motor com torque e HIGH = solto.&#10;Soltar o torque sempre para o motor com rampa antes.">?</span></div><div class="sub" id="enaPin">pino GPIO 18</div></div>
       <label class="switch"><input type="checkbox" id="enaUse"><span class="trk"></span>Usar</label></div>
     <div class="srow" style="margin-top:10px"><div class="sub">Lógica invertida (ativo em LOW)</div>
       <label class="switch"><input type="checkbox" id="enaInv" checked><span class="trk"></span></label></div>
@@ -1496,9 +1497,22 @@ try{const x=JSON.parse(localStorage.getItem('nemabot.wire')||'null');if(x&&x.drv
 const saveWire=()=>{try{localStorage.setItem('nemabot.wire',JSON.stringify(WIRE));}catch(e){}};
 const C={step:'#93A5FF',dir:'#67E8F9',ena:'#FCD34D',gnd:'#8A8A9C',v24:'#FB7185',v5:'#6EE7B7',uart:'#C4B5FD',mA1:'#F87171',mA2:'#4ADE80',mB1:'#FACC15',mB2:'#60A5FA',canH:'#FB923C',canL:'#38BDF8'};
 
-// Pinos da bancada, todos no lado do 3V3 do DevKit. Têm que bater com firmware/.../config.h.
+// Pinos do motor: quem manda é o firmware (campo "pins" do /status, vindo do config.h). Os valores abaixo
+// só aparecem enquanto o ESP32 não respondeu. O CAN ainda não existe no firmware: fica em pinos livres.
 const PINS={step:19,dir:21,ena:18,canTx:22,canRx:23};
-const D=k=>'D'+PINS[k],DG=k=>D(k)+' (GPIO '+PINS[k]+')';
+let pinsFrom='';                              // '' = sem resposta ainda, 'fw' = informados, 'old' = firmware sem "pins"
+const GNAME={1:'TX0',3:'RX0',16:'RX2',17:'TX2',36:'VP',39:'VN'},gname=g=>GNAME[g]||'D'+g;   // nome impresso no DevKit
+const D=k=>gname(PINS[k]),DG=k=>D(k)+' (GPIO '+PINS[k]+')';
+const motorPins=()=>[PINS.step,PINS.dir,PINS.ena];
+function syncPins(s){                         // devolve true se algum pino mudou
+  if(!s||s.up===undefined)return false;
+  const ok=Array.isArray(s.pins)&&s.pins.length===3&&s.pins.every(Number.isInteger);
+  const fw=ok?s.pins:[25,26,27],from=ok?'fw':'old';   // firmware antigo não informa e usa 25/26/27
+  if(from===pinsFrom&&String(fw)===String(motorPins()))return false;
+  pinsFrom=from;[PINS.step,PINS.dir,PINS.ena]=fw;
+  [PINS.canTx,PINS.canRx]=[22,23,5,4].filter(g=>!fw.includes(g));
+  return true;
+}
 
 function wiringSVG(){
   const tb=WIRE.drv==='tb6600',sv=WIRE.drv==='servo42d',ena=!!(S&&S.enaUse),usb=WIRE.pwr==='usb',can=sv&&WIRE.svBus==='can',mcp=can&&WIRE.xcvr==='mcp2551';
@@ -1520,9 +1534,12 @@ function wiringSVG(){
   const R=['VIN','GND','D13','D12','D14','D27','D26','D25','D33','D32','D35','D34','VN','VP','EN'];
   const py=i=>ey+36+i*27;
   const used={'3V3':tb||mcp?null:C.v5,GND:sv&&!can?null:C.gnd};   // SERVO42D no pulso: entradas isoladas, sem GND do ESP32
-  if(can){used[D('canTx')]=C.step;used[D('canRx')]=C.dir;}
-  else{used[D('step')]=C.step;used[D('dir')]=C.dir;used[D('ena')]=ena?C.ena:null;if(!tb&&!sv)used.RX2=C.uart;}
+  const uart=!tb&&!sv&&!motorPins().includes(16);   // RX2 livre para o UART do TMC2209
   const usedR={VIN:(mcp||!usb)?C.v5:null,GND:usb?null:C.gnd};
+  const mark=(k,c)=>{(L.includes(D(k))?used:usedR)[D(k)]=c;};
+  if(uart)used.RX2=C.uart;
+  if(can){mark('canTx',C.step);mark('canRx',C.dir);}
+  else{mark('step',C.step);mark('dir',C.dir);mark('ena',ena?C.ena:null);}
   o+='<g class="board"><rect x="'+ex+'" y="'+ey+'" width="'+ew+'" height="'+eh+'" rx="16" fill="url(#pcb)" stroke="#2C3140"/>';
   o+='<path d="M'+(ex+70)+','+(ey+eh-14)+' h20 v-14 h12 v14 h12 v-14 h12 v14 h12 v-14 h12 v14 h20" fill="none" stroke="#C9A227" stroke-width="2.4" stroke-linejoin="round" opacity=".85"/>';
   o+='<rect x="'+(ex+62)+'" y="'+(ey+eh-160)+'" width="108" height="118" rx="6" fill="url(#chip)" stroke="#3A3F4D"/>'+T(ex+116,ey+eh-106,'ESP32','middle','chipt')+T(ex+116,ey+eh-88,'WROOM-32','middle','chips');
@@ -1538,6 +1555,17 @@ function wiringSVG(){
       T(ex+ew/2,tgy+i*30+16,n,'middle',on?'pin on':'pin')+'</g>';});
   o+='</g>';
   const P=n=>[ex+18,py(L.indexOf(n))],PR=n=>[ex+ew-18,py(R.indexOf(n))];
+  // Sinal do motor até a coluna x=col, entre o driver e o ESP32. No lado do 3V3 sai reto; se o firmware usar
+  // um pino do outro lado, contorna a placa por fora (nunca passa por cima dela).
+  const lead=(k,col)=>{const n=D(k),i=['step','dir','ena'].indexOf(k);
+    if(L.includes(n))return [P(n),[col,P(n)[1]]];
+    const a=PR(n),x=ex+ew+8+i*8,y=ey-12-i*8;return [a,[x,a[1]],[x,y],[col,y]];};
+  const onBoard=k=>L.includes(D(k))||R.includes(D(k));
+  const sigW=(k,label,color,b,opt)=>{          // sinal que entra no driver pela direita
+    if(!onBoard(k))return;
+    if(L.includes(D(k)))return W(k,label,color,[P(D(k)),b],opt);
+    const l=lead(k,720+['step','dir','ena'].indexOf(k)*10);
+    W(k,label,color,[l[0],b],Object.assign({path:l.concat([[l[3][0],b[1]],b])},opt));};
 
   // ---- motor (esquerda) ----
   const mx=40,my=150;
@@ -1587,10 +1615,10 @@ function wiringSVG(){
     o+='</g>';
     const K=n=>[kx(terms.indexOf(n)),ky+24];
     // cada sinal desce por uma coluna e entra no borne por baixo; o GND é um barramento só para os três "−"
-    const sigP=(k,n,col,lane)=>[P(D(k)),[col,P(D(k))[1]],[col,lane],[K(n)[0],lane],K(n)],gndP=n=>[P('GND'),[640,P('GND')[1]],[640,486],[K(n)[0],486],K(n)];
-    W('step','STEP · '+D('step')+' → PUL+',C.step,[P(D('step')),K('PUL+')],{sig:1,path:sigP('step','PUL+',672,502)});
-    W('dir','DIR · '+D('dir')+' → DIR+',C.dir,[P(D('dir')),K('DIR+')],{sig:1,path:sigP('dir','DIR+',688,510)});
-    W('ena','ENA · '+D('ena')+' → ENA+'+(ena?'':' (opcional, desligado em Sistema)'),C.ena,[P(D('ena')),K('ENA+')],{sig:1,path:sigP('ena','ENA+',656,494),off:!ena});
+    const sigP=(k,n,col,lane)=>lead(k,col).concat([[col,lane],[K(n)[0],lane],K(n)]),gndP=n=>[P('GND'),[640,P('GND')[1]],[640,486],[K(n)[0],486],K(n)];
+    if(onBoard('step'))W('step','STEP · '+D('step')+' → PUL+',C.step,[lead('step',0)[0],K('PUL+')],{sig:1,path:sigP('step','PUL+',672,502)});
+    if(onBoard('dir'))W('dir','DIR · '+D('dir')+' → DIR+',C.dir,[lead('dir',0)[0],K('DIR+')],{sig:1,path:sigP('dir','DIR+',688,510)});
+    if(onBoard('ena'))W('ena','ENA · '+D('ena')+' → ENA+'+(ena?'':' (opcional, desligado em Sistema)'),C.ena,[lead('ena',0)[0],K('ENA+')],{sig:1,path:sigP('ena','ENA+',656,494),off:!ena});
     W('gnd1','GND do ESP32 → PUL−',C.gnd,[P('GND'),K('PUL−')],{path:gndP('PUL−')});
     W('gnd2','GND do ESP32 → DIR−',C.gnd,[P('GND'),K('DIR−')],{path:gndP('DIR−')});
     W('gnd3','GND do ESP32 → ENA−',C.gnd,[[K('ENA−')[0],486],K('ENA−')],{path:[[K('ENA−')[0],486],K('ENA−')],off:!ena});
@@ -1661,9 +1689,9 @@ function wiringSVG(){
       W('canl','CAN L: transceptor → CAN L da SERVO42D (par trançado)',C.canL,[RP('CANL'),LGc('CAN L')],{sig:1,top:1});
       if(usb)W('gc','GND da fonte → GND do ESP32 (obrigatório no CAN)',C.gnd,[fG,P('GND')],{path:[fG,[fG[0],510],[736,510],[736,P('GND')[1]],P('GND')]});
     }else{
-    W('step','STEP · '+D('step')+' → STP',C.step,[P(D('step')),RG('STP')],{sig:1,top:1});
-    W('dir','DIR · '+D('dir')+' → DIR',C.dir,[P(D('dir')),RG('DIR')],{sig:1,top:1});
-    W('ena','EN · '+D('ena')+' → EN'+(ena?' (En = L no menu: LOW = torque)':' (opcional: com En = Hold no menu fica sempre com torque)'),C.ena,[P(D('ena')),RG('EN')],{sig:1,off:!ena,top:1});
+    sigW('step','STEP · '+D('step')+' → STP',C.step,RG('STP'),{sig:1,top:1});
+    sigW('dir','DIR · '+D('dir')+' → DIR',C.dir,RG('DIR'),{sig:1,top:1});
+    sigW('ena','EN · '+D('ena')+' → EN'+(ena?' (En = L no menu: LOW = torque)':' (opcional: com En = Hold no menu fica sempre com torque)'),C.ena,RG('EN'),{sig:1,off:!ena,top:1});
     W('com','3V3 do ESP32 → COM (anodo comum das entradas)',C.v5,[P('3V3'),RG('COM')],{top:1});
     }
   }else{
@@ -1685,10 +1713,10 @@ function wiringSVG(){
     o+='<g transform="translate('+(tx+tw/2-11)+','+(ty+th+4)+')"><rect x="0" y="0" width="22" height="30" rx="4" fill="#1D3B6B" stroke="#3B6BB5"/><rect x="0" y="0" width="22" height="6" rx="3" fill="#9CB8E8"/></g>'+T(tx+tw/2+20,ty+th+24,'100 µF no VM','','chips');
     o+='</g>';
     const LG=n=>[tx,ly(lg.indexOf(n))],LG2=i=>[tx,ly(i)],RG=n=>[tx+tw,ry(rg.indexOf(n))];
-    W('step','STEP · '+D('step')+' → STEP',C.step,[P(D('step')),RG('STEP')],{sig:1});
-    W('dir','DIR · '+D('dir')+' → DIR',C.dir,[P(D('dir')),RG('DIR')],{sig:1});
-    W('ena','EN · '+D('ena')+' → EN (LOW = torque)'+(ena?'':' (opcional)'),C.ena,[P(D('ena')),RG('EN')],{sig:1,off:!ena});
-    W('uart','UART · RX2 (GPIO16) → PDN, com resistor de 1 kΩ (futuro)',C.uart,[P('RX2'),RG('PDN')],{off:1});
+    sigW('step','STEP · '+D('step')+' → STEP',C.step,RG('STEP'),{sig:1});
+    sigW('dir','DIR · '+D('dir')+' → DIR',C.dir,RG('DIR'),{sig:1});
+    sigW('ena','EN · '+D('ena')+' → EN (LOW = torque)'+(ena?'':' (opcional)'),C.ena,RG('EN'),{sig:1,off:!ena});
+    if(uart)W('uart','UART · RX2 (GPIO16) → PDN, com resistor de 1 kΩ (futuro)',C.uart,[P('RX2'),RG('PDN')],{off:1});
     W('vdd','3V3 do ESP32 → VDD (lógica)',C.v5,[P('3V3'),LG2(6)],{path:[P('3V3'),[756,P('3V3')[1]],[756,502],[304,502],[304,ly(6)],LG2(6)]});
     W('gl','GND do ESP32 → GND (lógica)',C.gnd,[P('GND'),LG2(7)],{path:[P('GND'),[768,P('GND')[1]],[768,492],[316,492],[316,ly(7)],LG2(7)]});
     W('v24','24 V → VM',C.v24,[f24,LG('VM')],{power:18});
@@ -1758,7 +1786,7 @@ function wireRows(){
     [C.mA1,'Bobina A','vermelho / verde','A+ / A−'],[C.mB1,'Bobina B','amarelo / azul','B+ / B−'],(WIRE.pwr==='usb'?[C.v5,'ESP32','USB-C (computador)','conector USB do DevKit']:[C.v5,'ESP32','Step-down 5 V','VIN (+ GND comum)'])]
    :[[C.step,'STEP',DG('step'),'STEP'],[C.dir,'DIR',DG('dir'),'DIR'],[C.ena,'EN'+(ena?'':' · opcional'),DG('ena'),'EN (LOW = torque)'],
     [C.v5,'Lógica','3V3','VDD'],[C.gnd,'GND lógica','GND','GND (lado lógico)'],[C.v24,'Potência','Fonte 24 V + (100 µF)','VM'],[C.gnd,'GND potência','Fonte 24 V −','GND (lado motor)'],
-    [C.mA1,'Bobina A','vermelho / verde','1A / 1B'],[C.mB1,'Bobina B','amarelo / azul','2A / 2B'],[C.uart,'UART · futuro','RX2 (GPIO 16) + 1 kΩ','PDN']];
+    [C.mA1,'Bobina A','vermelho / verde','1A / 1B'],[C.mB1,'Bobina B','amarelo / azul','2A / 2B'],[C.uart,'UART · futuro',motorPins().includes(16)?'GPIO 16 ocupado pelo motor':'RX2 (GPIO 16) + 1 kΩ','PDN']];
   return r.map(([c,a,b,d])=>'<div class="wrow"><i style="background:'+c+'"></i><b>'+a+'</b><span>'+b+'</span><span class="arr">→</span><span>'+d+'</span></div>').join('');
 }
 
@@ -1776,7 +1804,7 @@ function renderWiring(){
       g.addEventListener('mouseleave',()=>{box.classList.remove('dim');g.classList.remove('hl');$('wtip').hidden=true;});
     });
   },120);
-  pinWarn();
+  pinInfo();
   // painel de configuração
   const tb=WIRE.drv==='tb6600',sv=WIRE.drv==='servo42d',arm=WIRE.drv==='braco';
   document.querySelectorAll('#dseg button').forEach(b=>b.classList.toggle('active',b.dataset.d===WIRE.drv));
@@ -1833,17 +1861,30 @@ $('svMa').onchange=()=>{WIRE.svMa=+$('svMa').value;saveWire();renderWiring();};
 SV_MS.forEach(m=>{const o=document.createElement('option');o.value=String(m);o.textContent=String(m)+(m===16?' (padrão)':'');$('svMs').appendChild(o);});
 SV_MA.forEach(m=>{const o=document.createElement('option');o.value=String(m);o.textContent=m+' mA'+(m===1600?' (padrão)':'');$('svMa').appendChild(o);});
 $('irms').onchange=()=>{const v=Math.max(0.1,Math.min(2,+$('irms').value||1));WIRE.irms=v;saveWire();renderWiring();};
-// O desenho vem do GitHub e o firmware não: avisa se o ESP32 ligado ainda usa outros pinos.
-function pinWarn(){
-  const fw=S&&(S.pins||[25,26,27]),want=[PINS.step,PINS.dir,PINS.ena];   // firmware sem "pins" = antigo, 25/26/27
-  const bad=!!S&&S.up!==undefined&&WIRE.drv!=='braco'&&!(WIRE.drv==='servo42d'&&WIRE.svBus==='can')&&String(fw)!==String(want);
-  $('pinWarn').hidden=!bad;
-  if(bad)$('pinWarn').textContent='O firmware que está no ESP32 usa STEP '+fw[0]+', DIR '+fw[1]+' e EN '+fw[2]+'. Grave o firmware novo antes de ligar os fios como no desenho ('+want.join(', ')+').';
+// Diz de onde vieram os pinos do desenho e avisa quando o Braço (mapa próprio) não serve para o firmware atual.
+const ARM_USE={32:'CAN TX',33:'CAN RX',25:'STEP do J4',26:'DIR do J4',27:'EN dos TMC2209',13:'STEP do J5',14:'DIR do J5',17:'UART TX',16:'UART RX',
+  18:'SCK da tela',23:'SDA da tela',5:'CS da tela',4:'DC da tela',21:'SDA da flange',22:'SCL da flange',19:'PWM da flange',34:'ID da ferramenta',36:'Hall J4',39:'Hall J5'};
+function pinInfo(){
+  const [a,b,c]=motorPins(),list='STEP '+a+', DIR '+b+' e ENA '+c,arm=WIRE.drv==='braco',can=WIRE.drv==='servo42d'&&WIRE.svBus==='can';
+  let t,warn=false;
+  if(arm){
+    const want=[25,26,27],hit=[['STEP',a],['DIR',b],['ENA',c]].filter(([,g],i)=>g!==want[i]&&ARM_USE[g]);
+    warn=!!pinsFrom&&String(want)!==String([a,b,c]);
+    t=warn?'O Braço tem um mapa de pinos próprio, para um firmware que ainda não existe. O firmware atual usa '+list+
+      (hit.length?', e no braço '+hit.map(([n,g])=>'o GPIO '+g+' é '+ARM_USE[g]).join(', '):'')+'. Não ligue o braço assim com este firmware.'
+      :'Mapa de pinos próprio do braço (planejado).';
+  }else if(can)t='CAN em pinos livres, ainda sem suporte no firmware: TX '+PINS.canTx+' e RX '+PINS.canRx+'. Os pinos do motor ('+list+') ficam sem fio.';
+  else if(pinsFrom==='fw')t='Pinos informados pelo ESP32: '+list+'.'+([a,b,c].every(g=>[15,2,4,16,17,5,18,19,21,3,1,22,23].includes(g))?' Todos no lado do 3V3, o direito da placa com o USB para baixo (no desenho o USB está para cima).':'');
+  else if(pinsFrom==='old'){warn=true;t='O firmware gravado é antigo e não informa os pinos. O desenho usa os que ele tinha: '+list+'.';}
+  else{warn=true;t='O ESP32 ainda não respondeu. O desenho mostra os pinos padrão ('+list+'): confira antes de ligar.';}
+  const e=$('pinWarn');e.hidden=false;e.classList.toggle('calm',!warn);if(e.textContent!==t)e.textContent=t;
+  $('enaPin').textContent='pino GPIO '+c;$('enaTip').dataset.tip=$('enaTip').dataset.tip.replace(/GPIO \d+/,'GPIO '+c);
 }
 let wireEna=null,msHtml='';
 function wiringTick(s){
-  if(wireEna!==!!s.enaUse){wireEna=!!s.enaUse;if(!$('tab-wire').hidden)renderWiring();}
-  pinWarn();syncMsHint();
+  const moved=syncPins(s);
+  if(moved||wireEna!==!!s.enaUse){wireEna=!!s.enaUse;if(!$('tab-wire').hidden)renderWiring();}
+  pinInfo();syncMsHint();
 }
 TB_MS.forEach(m=>{const o=document.createElement('option');o.value=m[0];o.textContent=(m[1]==1?'Passo cheio':'1/'+m[0])+' · '+m[5]+' pulsos/volta';$('tbMs').appendChild(o);});
 TB_CUR.forEach(c=>{const o=document.createElement('option');o.value=String(c[0]);o.textContent=c[0].toFixed(1)+' A (pico '+c[1].toFixed(1)+' A)';$('tbCur').appendChild(o);});
