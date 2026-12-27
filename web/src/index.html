@@ -233,6 +233,7 @@
     <div class="ch"><span class="ct">Ligações · <span id="wname">TB6600</span></span>
       <div class="seg" id="dseg"><button data-d="tb6600">TB6600</button><button data-d="tmc2209">TMC2209</button><button data-d="servo42d">SERVO42D</button><button data-d="braco">Braço</button></div></div>
     <div class="armbar" id="armBar" hidden><span class="lbl">J1</span><div class="seg" id="j1Seg"><button data-j="servo">SERVO42D (CAN)</button><button data-j="tmc">17HS4401 + TMC2209</button></div><span class="lbl" style="margin-left:14px">Mostrar</span><div class="chips" id="armGrp"></div><span class="sub" style="margin-left:auto">pinos com * são proposta · passe o mouse num fio</span></div>
+    <div class="pinwarn" id="pinWarn" role="status" hidden></div>
     <div class="wdiag" id="wdiag"></div><div class="wtip" id="wtip" hidden></div>
     <div class="wtable" id="wtable"></div>
   </section>
@@ -326,7 +327,7 @@
       <div><span class="lbl">Máximo</span><label class="field"><input type="number" id="limMax" value="120" step="any"><span class="unit">°</span></label></div>
     </div>
     <hr class="sep">
-    <div class="srow"><div><div style="display:flex;align-items:center;gap:6px">Controle de torque (ENA) <span class="q" tabindex="0" data-tip="TB6600: ENA+ no GPIO 27 e ENA− no GND.&#10;Com a lógica invertida (padrão), LOW = motor com torque e HIGH = solto.&#10;Soltar o torque sempre para o motor com rampa antes.">?</span></div><div class="sub">pino GPIO 27</div></div>
+    <div class="srow"><div><div style="display:flex;align-items:center;gap:6px">Controle de torque (ENA) <span class="q" tabindex="0" data-tip="TB6600: ENA+ no GPIO 18 e ENA− no GND.&#10;Com a lógica invertida (padrão), LOW = motor com torque e HIGH = solto.&#10;Soltar o torque sempre para o motor com rampa antes.">?</span></div><div class="sub">pino GPIO 18</div></div>
       <label class="switch"><input type="checkbox" id="enaUse"><span class="trk"></span>Usar</label></div>
     <div class="srow" style="margin-top:10px"><div class="sub">Lógica invertida (ativo em LOW)</div>
       <label class="switch"><input type="checkbox" id="enaInv" checked><span class="trk"></span></label></div>

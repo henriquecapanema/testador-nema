@@ -245,6 +245,7 @@ hr.sep{border:0;border-top:1px solid var(--border-subtle);margin:16px 0}
 @media(max-width:1100px){.wgrid{grid-template-columns:1fr}}
 .wdiag{position:relative;border-radius:var(--radius-md);background:radial-gradient(ellipse at 50% 40%,#12121A 0%,#0A0A0D 75%);border:1px solid var(--border-subtle);transition:opacity .12s var(--ease)}
 .wdiag.fade{opacity:0}
+.pinwarn{margin-bottom:12px;padding:9px 12px;border-radius:var(--radius-sm);font-size:13px;line-height:1.45;color:var(--accent-warning);border:1px solid rgba(252,211,77,.3);background:rgba(252,211,77,.08)}
 .wsvg{width:100%;height:auto;display:block}
 .wsvg text{font-family:-apple-system,BlinkMacSystemFont,"Inter",sans-serif}
 .wsvg .pin{font-size:11px;fill:#5E5E70}.wsvg .pin.on{fill:#D4D4DC;font-weight:600}.wsvg .small{font-size:9.5px}
@@ -554,6 +555,7 @@ hr.sep{border:0;border-top:1px solid var(--border-subtle);margin:16px 0}
     <div class="ch"><span class="ct">Ligações · <span id="wname">TB6600</span></span>
       <div class="seg" id="dseg"><button data-d="tb6600">TB6600</button><button data-d="tmc2209">TMC2209</button><button data-d="servo42d">SERVO42D</button><button data-d="braco">Braço</button></div></div>
     <div class="armbar" id="armBar" hidden><span class="lbl">J1</span><div class="seg" id="j1Seg"><button data-j="servo">SERVO42D (CAN)</button><button data-j="tmc">17HS4401 + TMC2209</button></div><span class="lbl" style="margin-left:14px">Mostrar</span><div class="chips" id="armGrp"></div><span class="sub" style="margin-left:auto">pinos com * são proposta · passe o mouse num fio</span></div>
+    <div class="pinwarn" id="pinWarn" role="status" hidden></div>
     <div class="wdiag" id="wdiag"></div><div class="wtip" id="wtip" hidden></div>
     <div class="wtable" id="wtable"></div>
   </section>
@@ -647,7 +649,7 @@ hr.sep{border:0;border-top:1px solid var(--border-subtle);margin:16px 0}
       <div><span class="lbl">Máximo</span><label class="field"><input type="number" id="limMax" value="120" step="any"><span class="unit">°</span></label></div>
     </div>
     <hr class="sep">
-    <div class="srow"><div><div style="display:flex;align-items:center;gap:6px">Controle de torque (ENA) <span class="q" tabindex="0" data-tip="TB6600: ENA+ no GPIO 27 e ENA− no GND.&#10;Com a lógica invertida (padrão), LOW = motor com torque e HIGH = solto.&#10;Soltar o torque sempre para o motor com rampa antes.">?</span></div><div class="sub">pino GPIO 27</div></div>
+    <div class="srow"><div><div style="display:flex;align-items:center;gap:6px">Controle de torque (ENA) <span class="q" tabindex="0" data-tip="TB6600: ENA+ no GPIO 18 e ENA− no GND.&#10;Com a lógica invertida (padrão), LOW = motor com torque e HIGH = solto.&#10;Soltar o torque sempre para o motor com rampa antes.">?</span></div><div class="sub">pino GPIO 18</div></div>
       <label class="switch"><input type="checkbox" id="enaUse"><span class="trk"></span>Usar</label></div>
     <div class="srow" style="margin-top:10px"><div class="sub">Lógica invertida (ativo em LOW)</div>
       <label class="switch"><input type="checkbox" id="enaInv" checked><span class="trk"></span></label></div>
@@ -1494,6 +1496,10 @@ try{const x=JSON.parse(localStorage.getItem('nemabot.wire')||'null');if(x&&x.drv
 const saveWire=()=>{try{localStorage.setItem('nemabot.wire',JSON.stringify(WIRE));}catch(e){}};
 const C={step:'#93A5FF',dir:'#67E8F9',ena:'#FCD34D',gnd:'#8A8A9C',v24:'#FB7185',v5:'#6EE7B7',uart:'#C4B5FD',mA1:'#F87171',mA2:'#4ADE80',mB1:'#FACC15',mB2:'#60A5FA',canH:'#FB923C',canL:'#38BDF8'};
 
+// Pinos da bancada, todos no lado do 3V3 do DevKit. Têm que bater com firmware/.../config.h.
+const PINS={step:19,dir:21,ena:18,canTx:22,canRx:23};
+const D=k=>'D'+PINS[k],DG=k=>D(k)+' (GPIO '+PINS[k]+')';
+
 function wiringSVG(){
   const tb=WIRE.drv==='tb6600',sv=WIRE.drv==='servo42d',ena=!!(S&&S.enaUse),usb=WIRE.pwr==='usb',can=sv&&WIRE.svBus==='can',mcp=can&&WIRE.xcvr==='mcp2551';
   let o='',wires=[];
@@ -1502,22 +1508,30 @@ function wiringSVG(){
   const curve=(a,b,bend)=>{const dx=(bend===undefined?Math.max(60,Math.abs(b[0]-a[0])*0.45):bend);const s=b[0]>a[0]?1:-1;
     return 'M'+a[0]+','+a[1]+' C'+(a[0]+s*dx)+','+a[1]+' '+(b[0]-s*dx)+','+b[1]+' '+b[0]+','+b[1];};
 
-  // ---- ESP32 (direita) ----
+  // polilinha com cantos arredondados
+  const poly=(pts,r)=>{r=r||10;let d='M'+pts[0];
+    for(let i=1;i<pts.length-1;i++){const [p,q,n]=[pts[i-1],pts[i],pts[i+1]],l1=Math.hypot(q[0]-p[0],q[1]-p[1]),l2=Math.hypot(n[0]-q[0],n[1]-q[1]),k=Math.min(r,l1/2,l2/2);
+      d+=' L'+(q[0]+(p[0]-q[0])*k/l1)+','+(q[1]+(p[1]-q[1])*k/l1)+' Q'+q+' '+(q[0]+(n[0]-q[0])*k/l2)+','+(q[1]+(n[1]-q[1])*k/l2);}
+    return d+' L'+pts[pts.length-1];};
+
+  // ---- ESP32 (direita), girado 180° (USB para cima): o lado do 3V3 fica de frente para o driver ----
   const ex=800,ey=56,ew=232,eh=500;
-  const L=['EN','VP','VN','D34','D35','D32','D33','D25','D26','D27','D14','D12','D13','GND','VIN'];
-  const R=['D23','D22','TX0','RX0','D21','D19','D18','D5','TX2','RX2','D4','D2','D15','GND','3V3'];
-  const py=i=>ey+86+i*27;
-  const used=can?{D32:C.step,D33:C.dir,GND:C.gnd,VIN:(mcp||!usb)?C.v5:null}:{D25:C.step,D26:C.dir,D27:ena?C.ena:null,GND:(sv&&usb)?null:C.gnd,VIN:usb?null:C.v5};   // SERVO42D: entradas isoladas, sem GND comum no USB
-  const usedR=can?{'3V3':mcp?null:C.v5,GND:usb?C.gnd:null}:sv?{'3V3':C.v5}:{'3V3':tb?null:C.v5,GND:tb?null:C.gnd,RX2:tb?null:C.uart};
+  const L=['3V3','GND','D15','D2','D4','RX2','TX2','D5','D18','D19','D21','RX0','TX0','D22','D23'];
+  const R=['VIN','GND','D13','D12','D14','D27','D26','D25','D33','D32','D35','D34','VN','VP','EN'];
+  const py=i=>ey+36+i*27;
+  const used={'3V3':tb||mcp?null:C.v5,GND:sv&&!can?null:C.gnd};   // SERVO42D no pulso: entradas isoladas, sem GND do ESP32
+  if(can){used[D('canTx')]=C.step;used[D('canRx')]=C.dir;}
+  else{used[D('step')]=C.step;used[D('dir')]=C.dir;used[D('ena')]=ena?C.ena:null;if(!tb&&!sv)used.RX2=C.uart;}
+  const usedR={VIN:(mcp||!usb)?C.v5:null,GND:usb?null:C.gnd};
   o+='<g class="board"><rect x="'+ex+'" y="'+ey+'" width="'+ew+'" height="'+eh+'" rx="16" fill="url(#pcb)" stroke="#2C3140"/>';
-  o+='<path d="M'+(ex+70)+','+(ey+14)+' h20 v14 h12 v-14 h12 v14 h12 v-14 h12 v14 h12 v-14 h20" fill="none" stroke="#C9A227" stroke-width="2.4" stroke-linejoin="round" opacity=".85"/>';
-  o+='<rect x="'+(ex+62)+'" y="'+(ey+42)+'" width="108" height="118" rx="6" fill="url(#chip)" stroke="#3A3F4D"/>'+T(ex+116,ey+96,'ESP32','middle','chipt')+T(ex+116,ey+114,'WROOM-32','middle','chips');
-  o+='<rect x="'+(ex+90)+'" y="'+(ey+eh-26)+'" width="52" height="30" rx="5" fill="#C7C9D1" stroke="#7B7F8C"/>';
-  o+=T(ex+116,ey+eh-40,'ESP32 DevKit','middle','bname');
+  o+='<path d="M'+(ex+70)+','+(ey+eh-14)+' h20 v-14 h12 v14 h12 v-14 h12 v14 h12 v-14 h12 v14 h20" fill="none" stroke="#C9A227" stroke-width="2.4" stroke-linejoin="round" opacity=".85"/>';
+  o+='<rect x="'+(ex+62)+'" y="'+(ey+eh-160)+'" width="108" height="118" rx="6" fill="url(#chip)" stroke="#3A3F4D"/>'+T(ex+116,ey+eh-106,'ESP32','middle','chipt')+T(ex+116,ey+eh-88,'WROOM-32','middle','chips');
+  o+='<rect x="'+(ex+90)+'" y="'+(ey-4)+'" width="52" height="30" rx="5" fill="#C7C9D1" stroke="#7B7F8C"/>';
+  o+=T(ex+116,ey+50,'ESP32 DevKit','middle','bname');
   L.forEach((n,i)=>{const y=py(i),c=used[n];o+='<circle cx="'+(ex+18)+'" cy="'+y+'" r="6.5" fill="#0B0C10" stroke="'+(c||'#4A4F5E')+'" stroke-width="'+(c?2.5:1.4)+'"/>'+(c?'<circle cx="'+(ex+18)+'" cy="'+y+'" r="2.6" fill="'+c+'"/>':'')+T(ex+32,y+4,n,'',c?'pin on':'pin');});
   R.forEach((n,i)=>{const y=py(i),c=usedR[n];o+='<circle cx="'+(ex+ew-18)+'" cy="'+y+'" r="6.5" fill="#0B0C10" stroke="'+(c||'#4A4F5E')+'" stroke-width="'+(c?2.5:1.4)+'"/>'+(c?'<circle cx="'+(ex+ew-18)+'" cy="'+y+'" r="2.6" fill="'+c+'"/>':'')+T(ex+ew-32,y+4,n,'end',c?'pin on':'pin');});
   // alimentação do ESP32: toggle clicável no próprio board
-  const tgx=ex+ew/2-52,tgy=ey+392;
+  const tgx=ex+ew/2-52,tgy=ey+110;
   o+=T(ex+ew/2,tgy-10,'Alimentação','middle','chips');
   [['usb','USB-C'],['buck','Step-down 5 V']].forEach(([k,n],i)=>{const on=WIRE.pwr===k;
     o+='<g class="pwrbtn" data-pwr="'+k+'" style="cursor:pointer"><rect x="'+tgx+'" y="'+(tgy+i*30)+'" width="104" height="24" rx="12" fill="'+(on?'rgba(110,231,183,.18)':'#0B0C10')+'" stroke="'+(on?C.v5:'#4A4F5E')+'"/>'+
@@ -1543,7 +1557,7 @@ function wiringSVG(){
   const f24=[fx+168,fy+16],fG=[fx+196,fy+16];
   const bx=560,by=520;
   if(!usb)o+='<g class="board"><rect x="'+bx+'" y="'+by+'" width="170" height="74" rx="10" fill="#101A16" stroke="#2C4A3C"/>'+T(bx+18,by+30,'Step-down','','bname',' text-anchor="start"')+T(bx+18,by+50,'24 V → 5 V','','chips',' text-anchor="start"')+'</g>';
-  const bIn=[bx,by+37],b5=[bx+170,by+26],bG=[bx+170,by+50];
+  const bIn=[bx,by+37],b5=[bx+170,by+50],bG=[bx+170,by+26];
 
   if(tb){
     // ---- TB6600 (como o seu: 12 bornes numa fileira, chaves com ON para baixo) ----
@@ -1572,12 +1586,14 @@ function wiringSVG(){
         '<rect x="'+(x-11)+'" y="'+(ky-2)+'" width="22" height="26" rx="3" fill="#2E8B57" stroke="#1F6B42"/><circle cx="'+x+'" cy="'+(ky+11)+'" r="5.5" fill="#C9CCD6" stroke="#7B7F8C"/><path d="M'+(x-3.5)+','+(ky+11)+'h7" stroke="#55596A" stroke-width="1.6"/>';});
     o+='</g>';
     const K=n=>[kx(terms.indexOf(n)),ky+24];
-    W('step','STEP · D25 → PUL+',C.step,[P('D25'),K('PUL+')],{up:1});
-    W('dir','DIR · D26 → DIR+',C.dir,[P('D26'),K('DIR+')],{up:1});
-    W('ena','ENA · D27 → ENA+'+(ena?'':' (opcional, desligado em Sistema)'),C.ena,[P('D27'),K('ENA+')],{up:1,off:!ena});
-    W('gnd1','GND do ESP32 → PUL−',C.gnd,[P('GND'),K('PUL−')],{up:1});
-    W('gnd2','GND do ESP32 → DIR−',C.gnd,[P('GND'),K('DIR−')],{up:1});
-    W('gnd3','GND do ESP32 → ENA−',C.gnd,[P('GND'),K('ENA−')],{up:1,off:!ena});
+    // cada sinal desce por uma coluna e entra no borne por baixo; o GND é um barramento só para os três "−"
+    const sigP=(k,n,col,lane)=>[P(D(k)),[col,P(D(k))[1]],[col,lane],[K(n)[0],lane],K(n)],gndP=n=>[P('GND'),[640,P('GND')[1]],[640,486],[K(n)[0],486],K(n)];
+    W('step','STEP · '+D('step')+' → PUL+',C.step,[P(D('step')),K('PUL+')],{sig:1,path:sigP('step','PUL+',672,502)});
+    W('dir','DIR · '+D('dir')+' → DIR+',C.dir,[P(D('dir')),K('DIR+')],{sig:1,path:sigP('dir','DIR+',688,510)});
+    W('ena','ENA · '+D('ena')+' → ENA+'+(ena?'':' (opcional, desligado em Sistema)'),C.ena,[P(D('ena')),K('ENA+')],{sig:1,path:sigP('ena','ENA+',656,494),off:!ena});
+    W('gnd1','GND do ESP32 → PUL−',C.gnd,[P('GND'),K('PUL−')],{path:gndP('PUL−')});
+    W('gnd2','GND do ESP32 → DIR−',C.gnd,[P('GND'),K('DIR−')],{path:gndP('DIR−')});
+    W('gnd3','GND do ESP32 → ENA−',C.gnd,[[K('ENA−')[0],486],K('ENA−')],{path:[[K('ENA−')[0],486],K('ENA−')],off:!ena});
     W('v24','24 V → VCC',C.v24,[f24,K('VCC')],{vert:1});
     W('g24','GND da fonte → GND',C.gnd,[fG,K('GND')],{vert:1});
     MW.forEach(([n,col,nome],i)=>W('m'+i,'Bobina '+n+' ('+nome+') → '+n,col,[mp(i),K(n)],{down:1,i,lx:tx-16-(3-i)*9}));
@@ -1636,19 +1652,19 @@ function wiringSVG(){
           T(dx,dy+18,'divisor','middle','pin on small')+T(dx,dy+36,'1k / 2k','middle','chips')+'</g>';
       }
       const TP=n=>[tpx(tp.indexOf(n)),cy],RP=n=>[cx+cw,rpy(rp.indexOf(n))];
-      W('ctx','TX do CAN · D32 (GPIO 32) → CTX',C.step,[P('D32'),TP('CTX')],{over:46,col:784,sig:1});
-      W('crx','RX do CAN · CRX → D33 (GPIO 33)'+(mcp?', pelo divisor 1 kΩ / 2 kΩ (5 V → 3,3 V)':''),C.dir,[P('D33'),TP('CRX')],{over:34,col:772,sig:1});
-      W('tg','GND do ESP32 → GND do transceptor',C.gnd,[P('GND'),TP('GND')],{over:22,col:760});
-      if(mcp)W('t5','VIN (5 V) do ESP32 → VCC do transceptor',C.v5,[P('VIN'),TP('VCC')],{over:10,col:748});
-      else W('t3','3V3 do ESP32 → 3V3 do transceptor',C.v5,[PR('3V3'),TP('3V3')],{over:10,col:1056,right:1});
+      W('ctx','TX do CAN · '+DG('canTx')+' → CTX',C.step,[P(D('canTx')),TP('CTX')],{over:34,col:760,sig:1});
+      W('crx','RX do CAN · CRX → '+DG('canRx')+(mcp?', pelo divisor 1 kΩ / 2 kΩ (5 V → 3,3 V)':''),C.dir,[P(D('canRx')),TP('CRX')],{over:46,col:748,sig:1});
+      W('tg','GND do ESP32 → GND do transceptor',C.gnd,[P('GND'),TP('GND')],{over:22,col:772});
+      if(mcp)W('t5','VIN (5 V) do ESP32 → VCC do transceptor (só o VIN fica do outro lado)',C.v5,[PR('VIN'),TP('VCC')],{over:10,col:1056});
+      else W('t3','3V3 do ESP32 → 3V3 do transceptor',C.v5,[P('3V3'),TP('3V3')],{over:10,col:784});
       W('canh','CAN H: transceptor → CAN H da SERVO42D (par trançado)',C.canH,[RP('CANH'),LGc('CAN H')],{sig:1,top:1});
       W('canl','CAN L: transceptor → CAN L da SERVO42D (par trançado)',C.canL,[RP('CANL'),LGc('CAN L')],{sig:1,top:1});
-      if(usb)W('gc','GND da fonte → GND do ESP32 (obrigatório no CAN)',C.gnd,[fG,PR('GND')],{gndR:1});
+      if(usb)W('gc','GND da fonte → GND do ESP32 (obrigatório no CAN)',C.gnd,[fG,P('GND')],{path:[fG,[fG[0],510],[736,510],[736,P('GND')[1]],P('GND')]});
     }else{
-    W('step','STEP · D25 → STP',C.step,[P('D25'),RG('STP')],{sig:1,top:1});
-    W('dir','DIR · D26 → DIR',C.dir,[P('D26'),RG('DIR')],{sig:1,top:1});
-    W('ena','EN · D27 → EN'+(ena?' (En = L no menu: LOW = torque)':' (opcional: com En = Hold no menu fica sempre com torque)'),C.ena,[P('D27'),RG('EN')],{sig:1,off:!ena,top:1});
-    W('com','3V3 do ESP32 → COM (anodo comum das entradas)',C.v5,[PR('3V3'),RG('COM')],{rin:70,top:1});
+    W('step','STEP · '+D('step')+' → STP',C.step,[P(D('step')),RG('STP')],{sig:1,top:1});
+    W('dir','DIR · '+D('dir')+' → DIR',C.dir,[P(D('dir')),RG('DIR')],{sig:1,top:1});
+    W('ena','EN · '+D('ena')+' → EN'+(ena?' (En = L no menu: LOW = torque)':' (opcional: com En = Hold no menu fica sempre com torque)'),C.ena,[P(D('ena')),RG('EN')],{sig:1,off:!ena,top:1});
+    W('com','3V3 do ESP32 → COM (anodo comum das entradas)',C.v5,[P('3V3'),RG('COM')],{top:1});
     }
   }else{
     // ---- TMC2209 ----
@@ -1666,49 +1682,42 @@ function wiringSVG(){
     [['MS1',msv[0]],['MS2',msv[1]]].forEach(([n,v])=>{const y=ry(rg.indexOf(n));
       o+='<rect x="'+(tx+tw+14)+'" y="'+(y-8)+'" width="40" height="16" rx="8" fill="'+(v==='VDD'?'rgba(110,231,183,.16)':'rgba(138,138,156,.16)')+'" stroke="'+(v==='VDD'?C.v5:C.gnd)+'"/>'+T(tx+tw+34,y+4,v,'middle','pin on small');});
     // capacitor 100 µF
-    o+='<g transform="translate('+(tx+tw/2-11)+','+(ty+th+14)+')"><rect x="0" y="0" width="22" height="30" rx="4" fill="#1D3B6B" stroke="#3B6BB5"/><rect x="0" y="0" width="22" height="6" rx="3" fill="#9CB8E8"/></g>'+T(tx+tw/2+20,ty+th+34,'100 µF no VM','','chips');
+    o+='<g transform="translate('+(tx+tw/2-11)+','+(ty+th+4)+')"><rect x="0" y="0" width="22" height="30" rx="4" fill="#1D3B6B" stroke="#3B6BB5"/><rect x="0" y="0" width="22" height="6" rx="3" fill="#9CB8E8"/></g>'+T(tx+tw/2+20,ty+th+24,'100 µF no VM','','chips');
     o+='</g>';
     const LG=n=>[tx,ly(lg.indexOf(n))],LG2=i=>[tx,ly(i)],RG=n=>[tx+tw,ry(rg.indexOf(n))];
-    W('step','STEP · D25 → STEP',C.step,[P('D25'),RG('STEP')],{sig:1});
-    W('dir','DIR · D26 → DIR',C.dir,[P('D26'),RG('DIR')],{sig:1});
-    W('ena','EN · D27 → EN (LOW = torque)'+(ena?'':' (opcional)'),C.ena,[P('D27'),RG('EN')],{sig:1,off:!ena});
-    W('uart','UART · RX2 (GPIO16) → PDN, com resistor de 1 kΩ (futuro)',C.uart,[PR('RX2'),RG('PDN')],{off:1,around:1});
-    W('vdd','3V3 do ESP32 → VDD (lógica)',C.v5,[PR('3V3'),LG2(6)],{around:1});
-    W('gl','GND do ESP32 → GND (lógica)',C.gnd,[P('GND'),LG2(7)],{under:1});
-    W('v24','24 V → VM',C.v24,[f24,LG('VM')],{power:22});
-    W('g24','GND da fonte → GND (motor)',C.gnd,[fG,LG2(1)],{power:34});
+    W('step','STEP · '+D('step')+' → STEP',C.step,[P(D('step')),RG('STEP')],{sig:1});
+    W('dir','DIR · '+D('dir')+' → DIR',C.dir,[P(D('dir')),RG('DIR')],{sig:1});
+    W('ena','EN · '+D('ena')+' → EN (LOW = torque)'+(ena?'':' (opcional)'),C.ena,[P(D('ena')),RG('EN')],{sig:1,off:!ena});
+    W('uart','UART · RX2 (GPIO16) → PDN, com resistor de 1 kΩ (futuro)',C.uart,[P('RX2'),RG('PDN')],{off:1});
+    W('vdd','3V3 do ESP32 → VDD (lógica)',C.v5,[P('3V3'),LG2(6)],{path:[P('3V3'),[756,P('3V3')[1]],[756,502],[304,502],[304,ly(6)],LG2(6)]});
+    W('gl','GND do ESP32 → GND (lógica)',C.gnd,[P('GND'),LG2(7)],{path:[P('GND'),[768,P('GND')[1]],[768,492],[316,492],[316,ly(7)],LG2(7)]});
+    W('v24','24 V → VM',C.v24,[f24,LG('VM')],{power:18});
+    W('g24','GND da fonte → GND (motor)',C.gnd,[fG,LG2(1)],{power:28});
     const tm=[['A+','1A'],['A−','1B'],['B+','2A'],['B−','2B']];
     MW.forEach(([n,col,nome],i)=>W('m'+i,'Bobina '+n+' ('+nome+') → '+tm[i][1],col,[mp(i),LG(tm[i][1])],{motor:1}));
   }
   // alimentação do ESP32 (toggle no board): step-down no VIN ou USB-C do computador
   if(usb){
-    o+=T(ex+ew/2-14,ey+eh+30,'USB-C do computador','end','chips');
-    W('usb','USB-C do computador → ESP32 (alimenta e dá o Monitor Serial)',C.v5,[[ex+ew/2,ey+eh+34],[ex+ew/2,ey+eh+4]],{flat:1});
+    o+=T(ex+ew/2+12,ey-26,'USB-C do computador','','chips');
+    W('usb','USB-C do computador → ESP32 (alimenta e dá o Monitor Serial)',C.v5,[[ex+ew/2,ey-34],[ex+ew/2,ey-4]],{flat:1});
   }else{
     W('b24','24 V → entrada do step-down',C.v24,[[fx+230,fy+37],bIn],{flat:1});
-    W('b5','5 V do step-down → VIN',C.v5,[b5,P('VIN')]);
-    W('bg','GND do step-down → GND do ESP32 (terra comum)',C.gnd,[bG,P('GND')]);
+    W('b5','5 V do step-down → VIN',C.v5,[b5,PR('VIN')],{path:[b5,[746,b5[1]],[746,592],[1060,592],[1060,PR('VIN')[1]],PR('VIN')]});
+    W('bg','GND do step-down → GND do ESP32 (terra comum)',C.gnd,[bG,PR('GND')],{path:[bG,[760,bG[1]],[760,576],[1046,576],[1046,PR('GND')[1]],PR('GND')]});
   }
 
   // desenha os fios
   let wl='',wtop='';   // wtop: fios desenhados por cima das placas (saem direto do borne)
   wires.forEach(w=>{
     const [a,b]=w.pts;let d;
-    if(w.opt.around){const yb=ey+eh+50,side=w.id==='uart'?1:-1,ex2=b[0]+side*60;
-      d='M'+a[0]+','+a[1]+' C'+(a[0]+50)+','+a[1]+' '+(a[0]+50)+','+yb+' '+(a[0]-20)+','+yb+' L'+(ex2-side*10)+','+yb+' C'+(ex2+side*30)+','+yb+' '+(b[0]+side*50)+','+b[1]+' '+b[0]+','+b[1];}
-    else if(w.opt.under){const yb=b[1]+90;d='M'+a[0]+','+a[1]+' C'+(a[0]-80)+','+a[1]+' '+(a[0]-60)+','+yb+' '+(a[0]-140)+','+yb+' L'+(b[0]-40)+','+yb+' C'+(b[0]-70)+','+yb+' '+(b[0]-60)+','+b[1]+' '+b[0]+','+b[1];}
-    else if(w.opt.up){d='M'+a[0]+','+a[1]+' C'+(a[0]-140)+','+a[1]+' '+b[0]+','+(b[1]+70)+' '+b[0]+','+b[1];}       // ESP32 → borne (entra por baixo)
+    if(w.opt.path)d=poly(w.opt.path);
     else if(w.opt.down){const lx=w.opt.lx,yb=b[1]+14+w.opt.i*6;   // motor → desce pela esquerda da caixa → entra no borne por baixo
       d='M'+a[0]+','+a[1]+' C'+(a[0]+24)+','+a[1]+' '+lx+','+a[1]+' '+lx+','+(a[1]+24)+' L'+lx+','+(yb-10)+' Q'+lx+','+yb+' '+(lx+10)+','+yb+' L'+(b[0]-8)+','+yb+' Q'+b[0]+','+yb+' '+b[0]+','+(yb-8)+' L'+b[0]+','+b[1];}
     else if(w.opt.vert){d='M'+a[0]+','+a[1]+' C'+a[0]+','+(a[1]-20)+' '+b[0]+','+(b[1]+30)+' '+b[0]+','+b[1];}       // fonte → borne
-    else if(w.opt.power){const yy=a[1]-w.opt.power,xx=b[0]-26-w.opt.power;   // sobe, contorna pela esquerda e entra no borne
+    else if(w.opt.power){const yy=a[1]-w.opt.power,xx=b[0]-24-w.opt.power;   // sobe, contorna pela esquerda e entra no borne
       d='M'+a[0]+','+a[1]+' L'+a[0]+','+(yy+8)+' Q'+a[0]+','+yy+' '+(a[0]-8)+','+yy+' L'+(xx+8)+','+yy+' Q'+xx+','+yy+' '+xx+','+(yy-8)+' L'+xx+','+(b[1]+8)+' Q'+xx+','+b[1]+' '+(xx+8)+','+b[1]+' L'+b[0]+','+b[1];}
     else if(w.opt.over){const yl=w.opt.over,xc=w.opt.col;   // sai do ESP32 até a coluna xc, sobe, cruza por cima da placa e desce no pino
       d='M'+a[0]+','+a[1]+' L'+xc+','+a[1]+' L'+xc+','+yl+' L'+b[0]+','+yl+' L'+b[0]+','+b[1];}
-    else if(w.opt.gndR){const yb=ey+eh+56,xr=ex+ew+30;   // fonte − → desce → passa por baixo → sobe pela direita → GND direito do ESP32
-      d='M'+a[0]+','+a[1]+' L'+a[0]+','+(a[1]-14)+' Q'+a[0]+','+(a[1]-26)+' '+(a[0]+12)+','+(a[1]-26)+' L'+(a[0]+60)+','+(a[1]-26)+' Q'+(a[0]+72)+','+(a[1]-26)+' '+(a[0]+72)+','+(a[1]-14)+' L'+(a[0]+72)+','+(yb-12)+' Q'+(a[0]+72)+','+yb+' '+(a[0]+84)+','+yb+' L'+(xr-12)+','+yb+' Q'+xr+','+yb+' '+xr+','+(yb-12)+' L'+xr+','+(b[1]+12)+' Q'+xr+','+b[1]+' '+(xr-12)+','+b[1]+' L'+b[0]+','+b[1];}
-    else if(w.opt.rin){const yb=ey+eh+50,xr=b[0]+(w.opt.rin>1?w.opt.rin:60);   // 3V3 (lado direito do ESP32) → contorna por baixo → entra no borne pela direita
-      d='M'+a[0]+','+a[1]+' C'+(a[0]+50)+','+a[1]+' '+(a[0]+50)+','+yb+' '+(a[0]-20)+','+yb+' L'+(xr+20)+','+yb+' Q'+xr+','+yb+' '+xr+','+(yb-20)+' L'+xr+','+(b[1]+16)+' Q'+xr+','+b[1]+' '+(xr-16)+','+b[1]+' L'+b[0]+','+b[1];}
     else if(w.opt.rpow){const xr=b[0]+w.opt.rpow;   // fonte → sobe → entra no borne pela direita
       d='M'+a[0]+','+a[1]+' L'+a[0]+','+(a[1]-40+w.opt.rpow/4)+' Q'+a[0]+','+(a[1]-60+w.opt.rpow/4)+' '+(a[0]+20)+','+(a[1]-60+w.opt.rpow/4)+' L'+(xr-16)+','+(a[1]-60+w.opt.rpow/4)+' Q'+xr+','+(a[1]-60+w.opt.rpow/4)+' '+xr+','+(a[1]-76+w.opt.rpow/4)+' L'+xr+','+(b[1]+16)+' Q'+xr+','+b[1]+' '+(xr-16)+','+b[1]+' L'+b[0]+','+b[1];}
     else if(w.opt.flat){d='M'+(a[0])+','+(a[1])+' L'+b[0]+','+b[1];}
@@ -1731,23 +1740,23 @@ function wireRows(){
   if(WIRE.drv==='servo42d'&&WIRE.svBus==='can'){
     const usb=WIRE.pwr==='usb';
     const mcp=WIRE.xcvr==='mcp2551';
-    const r=[[C.step,'CAN TX','D32 (GPIO 32)','CTX do transceptor'],[C.dir,'CAN RX',mcp?'D33, por 1 kΩ (+ 2 kΩ ao GND)':'D33 (GPIO 33)','CRX do transceptor'],
+    const r=[[C.step,'CAN TX',DG('canTx'),'CTX do transceptor'],[C.dir,'CAN RX',mcp?D('canRx')+', por 1 kΩ (+ 2 kΩ ao GND)':DG('canRx'),'CRX do transceptor'],
       (mcp?[C.v5,'Transceptor','VIN (5 V) / GND do ESP32','VCC / GND']:[C.v5,'Transceptor','3V3 / GND do ESP32','3V3 / GND']),[C.canH,'CAN H','CANH do transceptor','CAN H da SERVO42D'],[C.canL,'CAN L','CANL do transceptor','CAN L da SERVO42D'],
       [C.v24,'Potência','Fonte 24 V + / −','V+ / GND'],[C.gnd,'GND comum',usb?'Fonte 24 V −':'pelo step-down',usb?'GND do ESP32 (obrigatório)':'GND do ESP32'],
       (usb?[C.v5,'ESP32','USB-C (computador)','conector USB do DevKit']:[C.v5,'ESP32','Step-down 5 V','VIN (+ GND comum)'])];
     return r.map(([c,a,b,d])=>'<div class="wrow"><i style="background:'+c+'"></i><b>'+a+'</b><span>'+b+'</span><span class="arr">→</span><span>'+d+'</span></div>').join('');
   }
   if(WIRE.drv==='servo42d'){
-    const r=[[C.step,'STEP','D25 (GPIO 25)','STP'],[C.dir,'DIR','D26 (GPIO 26)','DIR'],[C.ena,'EN'+(ena?'':' · opcional'),'D27 (GPIO 27)','EN (En = L: LOW = torque)'],
+    const r=[[C.step,'STEP',DG('step'),'STP'],[C.dir,'DIR',DG('dir'),'DIR'],[C.ena,'EN'+(ena?'':' · opcional'),DG('ena'),'EN (En = L: LOW = torque)'],
       [C.v5,'Anodo comum','3V3','COM'],[C.v24,'Potência','Fonte 24 V +','V+'],[C.gnd,'GND potência','Fonte 24 V −','GND'],
       (WIRE.pwr==='usb'?[C.v5,'ESP32','USB-C (computador)','conector USB do DevKit']:[C.v5,'ESP32','Step-down 5 V','VIN (+ GND comum)']),[C.uart,'CAN · fase 2','transceptor SN65HVD230','CAN H / CAN L']];
     return r.map(([c,a,b,d])=>'<div class="wrow"><i style="background:'+c+'"></i><b>'+a+'</b><span>'+b+'</span><span class="arr">→</span><span>'+d+'</span></div>').join('');
   }
   const r=tb?[
-    [C.step,'STEP','D25 (GPIO 25)','PUL+'],[C.dir,'DIR','D26 (GPIO 26)','DIR+'],[C.ena,'ENA'+(ena?'':' · opcional'),'D27 (GPIO 27)','ENA+'],
+    [C.step,'STEP',DG('step'),'PUL+'],[C.dir,'DIR',DG('dir'),'DIR+'],[C.ena,'ENA'+(ena?'':' · opcional'),DG('ena'),'ENA+'],
     [C.gnd,'GND sinal','GND','PUL−, DIR−, ENA−'],[C.v24,'Potência','Fonte 24 V +','VCC'],[C.gnd,'GND potência','Fonte 24 V −','GND'],
     [C.mA1,'Bobina A','vermelho / verde','A+ / A−'],[C.mB1,'Bobina B','amarelo / azul','B+ / B−'],(WIRE.pwr==='usb'?[C.v5,'ESP32','USB-C (computador)','conector USB do DevKit']:[C.v5,'ESP32','Step-down 5 V','VIN (+ GND comum)'])]
-   :[[C.step,'STEP','D25 (GPIO 25)','STEP'],[C.dir,'DIR','D26 (GPIO 26)','DIR'],[C.ena,'EN'+(ena?'':' · opcional'),'D27 (GPIO 27)','EN (LOW = torque)'],
+   :[[C.step,'STEP',DG('step'),'STEP'],[C.dir,'DIR',DG('dir'),'DIR'],[C.ena,'EN'+(ena?'':' · opcional'),DG('ena'),'EN (LOW = torque)'],
     [C.v5,'Lógica','3V3','VDD'],[C.gnd,'GND lógica','GND','GND (lado lógico)'],[C.v24,'Potência','Fonte 24 V + (100 µF)','VM'],[C.gnd,'GND potência','Fonte 24 V −','GND (lado motor)'],
     [C.mA1,'Bobina A','vermelho / verde','1A / 1B'],[C.mB1,'Bobina B','amarelo / azul','2A / 2B'],[C.uart,'UART · futuro','RX2 (GPIO 16) + 1 kΩ','PDN']];
   return r.map(([c,a,b,d])=>'<div class="wrow"><i style="background:'+c+'"></i><b>'+a+'</b><span>'+b+'</span><span class="arr">→</span><span>'+d+'</span></div>').join('');
@@ -1767,6 +1776,7 @@ function renderWiring(){
       g.addEventListener('mouseleave',()=>{box.classList.remove('dim');g.classList.remove('hl');$('wtip').hidden=true;});
     });
   },120);
+  pinWarn();
   // painel de configuração
   const tb=WIRE.drv==='tb6600',sv=WIRE.drv==='servo42d',arm=WIRE.drv==='braco';
   document.querySelectorAll('#dseg button').forEach(b=>b.classList.toggle('active',b.dataset.d===WIRE.drv));
@@ -1784,7 +1794,7 @@ function renderWiring(){
     const rows=can?[['CAL','rodar com o eixo solto, antes de acoplar a redução'],['Mode','SR_vFOC (comandos pelo CAN + FOC)'],['Ma',WIRE.svMa+' mA'],
       ['CanRate','500K (o mesmo do ESP32)'],['CanID','01 na bancada (no braço: número do joint)'],(WIRE.xcvr==='mcp2551'?['Jumper','120 Ω ON (o CJMCU-2551 vem sem terminação; se puder, 120 Ω também entre CANH e CANL no módulo)']:['Jumper','120 Ω OFF com um motor só (no braço: ON só no último)']),
       ['Protect','Disable nos testes de travamento; Enable no braço']]:[['CAL','rodar com o eixo solto, antes de acoplar a redução'],['Mode','CR_vFOC (pulso + FOC)'],['Ma',WIRE.svMa+' mA'],
-      ['MStep',String(WIRE.svMs)],['En',ena?'L (LOW no GPIO 27 = torque)':'Hold (sempre com torque, EN solto)'],['Dir','CW (troque aqui se girar ao contrário)'],
+      ['MStep',String(WIRE.svMs)],['En',ena?'L (LOW no GPIO '+PINS.ena+' = torque)':'Hold (sempre com torque, EN solto)'],['Dir','CW (troque aqui se girar ao contrário)'],
       ['MPlyer','Enable (interpola para 1/256)'],['Protect','Disable nos testes de travamento; Enable no braço']];
     $('svMenu').innerHTML=rows.map(([a,b])=>'<div class="wrow"><b>'+a+'</b><span>'+b+'</span></div>').join('');
     $('svNote').innerHTML=can?'No CAN o GND do ESP32 tem que estar ligado no GND da fonte: o transceptor e a placa medem o sinal em relação a ele. STEP, DIR, EN e COM ficam sem fio. Precisa do firmware com CAN, que ainda não está no testador.'+(WIRE.xcvr==='mcp2551'?' O MCP2551 pede 4,5–5,5 V: no USB-C o VIN pode ficar em ~4,6 V por causa do diodo do DevKit; se a comunicação falhar, alimente pelo step-down.':'')
@@ -1823,10 +1833,17 @@ $('svMa').onchange=()=>{WIRE.svMa=+$('svMa').value;saveWire();renderWiring();};
 SV_MS.forEach(m=>{const o=document.createElement('option');o.value=String(m);o.textContent=String(m)+(m===16?' (padrão)':'');$('svMs').appendChild(o);});
 SV_MA.forEach(m=>{const o=document.createElement('option');o.value=String(m);o.textContent=m+' mA'+(m===1600?' (padrão)':'');$('svMa').appendChild(o);});
 $('irms').onchange=()=>{const v=Math.max(0.1,Math.min(2,+$('irms').value||1));WIRE.irms=v;saveWire();renderWiring();};
+// O desenho vem do GitHub e o firmware não: avisa se o ESP32 ligado ainda usa outros pinos.
+function pinWarn(){
+  const fw=S&&(S.pins||[25,26,27]),want=[PINS.step,PINS.dir,PINS.ena];   // firmware sem "pins" = antigo, 25/26/27
+  const bad=!!S&&S.up!==undefined&&WIRE.drv!=='braco'&&!(WIRE.drv==='servo42d'&&WIRE.svBus==='can')&&String(fw)!==String(want);
+  $('pinWarn').hidden=!bad;
+  if(bad)$('pinWarn').textContent='O firmware que está no ESP32 usa STEP '+fw[0]+', DIR '+fw[1]+' e EN '+fw[2]+'. Grave o firmware novo antes de ligar os fios como no desenho ('+want.join(', ')+').';
+}
 let wireEna=null,msHtml='';
 function wiringTick(s){
   if(wireEna!==!!s.enaUse){wireEna=!!s.enaUse;if(!$('tab-wire').hidden)renderWiring();}
-  syncMsHint();
+  pinWarn();syncMsHint();
 }
 TB_MS.forEach(m=>{const o=document.createElement('option');o.value=m[0];o.textContent=(m[1]==1?'Passo cheio':'1/'+m[0])+' · '+m[5]+' pulsos/volta';$('tbMs').appendChild(o);});
 TB_CUR.forEach(c=>{const o=document.createElement('option');o.value=String(c[0]);o.textContent=c[0].toFixed(1)+' A (pico '+c[1].toFixed(1)+' A)';$('tbCur').appendChild(o);});

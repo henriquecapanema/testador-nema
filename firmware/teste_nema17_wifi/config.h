@@ -10,10 +10,11 @@ constexpr const char* AP_SSID  = "nemabot";      // rede própria do ESP32
 constexpr const char* AP_PASS  = "nemabot123";   // mínimo 8 caracteres
 constexpr const char* HOSTNAME = "nemabot";      // http://nemabot.local
 
-// Pinos (DevKit de 30 pinos)
-constexpr int PIN_STEP = 25;   // TB6600: PUL+   · TMC2209: STEP
-constexpr int PIN_DIR  = 26;   // TB6600: DIR+   · TMC2209: DIR
-constexpr int PIN_ENA  = 27;   // TB6600: ENA+   · TMC2209: EN  (opcional, ligado em Sistema)
+// Pinos (DevKit de 30 pinos): todos no lado do 3V3, para os fios saírem juntos.
+// Mudou aqui? Mude também PINS em web/src/js/05_wiring.js.
+constexpr int PIN_STEP = 19;   // TB6600: PUL+   · TMC2209: STEP
+constexpr int PIN_DIR  = 21;   // TB6600: DIR+   · TMC2209: DIR
+constexpr int PIN_ENA  = 18;   // TB6600: ENA+   · TMC2209: EN  (opcional, ligado em Sistema)
 
 // Limites do movimento
 constexpr float MOTOR_RPM_MAX = 600.0;     // limite no eixo do motor

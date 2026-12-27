@@ -112,6 +112,7 @@ void buildStatus(String& j, uint32_t& lsince, uint32_t& since) {
   j += ",\"saved\":" + jsonStr(savedSsid);
   j += String(",\"ota\":") + (otaOn ? "true" : "false");
   j += ",\"micro\":" + String(MICROSTEP) + ",\"ratio\":" + String(RATIO, 2) + ",\"rpmMax\":" + String(RPM_MAX, 1);
+  j += ",\"pins\":[" + String(PIN_STEP) + "," + String(PIN_DIR) + "," + String(PIN_ENA) + "]";   // a aba Ligações confere
   j += ",\"up\":" + String(millis()) + ",\"beat\":" + String(millis() - loopBeat);
   j += ",\"ws\":" + String(wsCount());
 

@@ -44,9 +44,13 @@ Para levar a interface completa na flash de novo, rode `python3 tools/build_web.
 
 | Sinal | GPIO |
 |---|---|
-| STEP | 25 |
-| DIR  | 26 |
-| ENA  | 27 |
+| STEP | 19 |
+| DIR  | 21 |
+| ENA  | 18 |
+
+Todos ficam no lado do 3V3 do DevKit de 30 pinos, para os fios saírem juntos. Os pinos estão em dois lugares que
+têm que bater: `config.h` (firmware) e `PINS` em `web/src/js/05_wiring.js` (desenho). Se o ESP32 estiver com outros
+pinos gravados, a aba Ligações avisa.
 
 No MKS SERVO42D (modo de pulso, CR_vFOC) os mesmos GPIOs vão em STP, DIR e EN, e o COM
 (anodo comum das entradas) vai no 3V3 do ESP32. A aba Ligações mostra o diagrama e o menu da placa.

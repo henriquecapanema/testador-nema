@@ -12,7 +12,7 @@ void help() {
   logPrintln("OTA:      o <senha> (define a senha do OTA e reinicia)");
   logPrintln("Motor:    m <micropasso> <redução> (ex.: m 8 1 = motor solto)");
   logPrintf("Rampa %s · batentes %s · ENA %s\n", rampMode ? "curva S" : "trapezoidal",
-            limEn ? "ligados" : "desligados", enaUse ? "ligado (GPIO 27)" : "desligado");
+            limEn ? "ligados" : "desligados", enaUse ? "ligado" : "desligado");
   logPrintf("Micropasso 1/%d, redução %.2f:1, %.0f passos por volta da saída\n",
                 MICROSTEP, RATIO, STEPS_OUT_REV);
   logPrintf("Velocidade: %.1f rpm na saída (%.0f rpm no motor)\n", (float)rpm, rpm * RATIO);
